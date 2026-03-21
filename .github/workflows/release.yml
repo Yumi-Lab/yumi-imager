@@ -40,6 +40,11 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
+      - name: Create sidecar placeholder for Tauri build check
+        run: |
+          mkdir -p crates/yumi-tauri/bin
+          touch "crates/yumi-tauri/bin/yumi-writer-$(rustc -vV | grep host | cut -d' ' -f2)"
+
       - name: Cargo check
         run: cargo check --workspace
 
