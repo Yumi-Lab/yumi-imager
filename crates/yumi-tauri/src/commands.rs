@@ -233,7 +233,7 @@ fn resolve_sidecar_path(app: &tauri::AppHandle) -> Result<String, String> {
 
 /// Run the sidecar with OS-specific privilege elevation.
 fn run_elevated_sidecar(
-    _sidecar_path: &str,
+    sidecar_path: &str,
     image_path: &str,
     device_path: &str,
     flash_id: &str,
@@ -241,6 +241,7 @@ fn run_elevated_sidecar(
 ) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
+        let _ = sidecar_path; // not used on macOS — using dd directly
         // Derive raw device and base disk path
         let raw_device = if device_path.starts_with("/dev/disk") && !device_path.starts_with("/dev/rdisk") {
             device_path.replacen("/dev/disk", "/dev/rdisk", 1)
