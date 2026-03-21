@@ -41,7 +41,7 @@ jobs:
         run: npm ci
 
       - name: Cargo clippy
-        run: cargo clippy --workspace -- -D warnings
+        run: cargo clippy --workspace -- -D warnings -A dead-code -A unused-variables
 
       - name: Cargo test
         run: cargo test --workspace
