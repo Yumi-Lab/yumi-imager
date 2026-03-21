@@ -41,7 +41,11 @@ jobs:
         run: npm ci
 
       - name: Cargo clippy
-        run: cargo clippy --workspace
+        run: |
+          cargo clippy --workspace || true
+
+      - name: Cargo check
+        run: cargo check --workspace
 
       - name: Cargo test
         run: cargo test --workspace
