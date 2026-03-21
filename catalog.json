@@ -1,0 +1,58 @@
+{
+  "boards": [
+    {
+      "id": "smartpi-one",
+      "name": "SmartPi One",
+      "brand": "Yumi Lab",
+      "icon": "boards/smartpi-one.png",
+      "os": [
+        {
+          "id": "yumios",
+          "name": "YumiOS",
+          "version": "1.3.4",
+          "size": "2.1 GB",
+          "url": "https://github.com/Yumi-Lab/YumiOS/releases/download/1.3.4/2025-10-28-YumiOS-1.3.4-armbian-smartpad.img.xz",
+          "sha256": ""
+        },
+        {
+          "id": "smartpi-armbian-bookworm-server",
+          "name": "Armbian Bookworm Server",
+          "version": "1.6.0",
+          "size": "0.9 GB",
+          "url": "https://github.com/Yumi-Lab/SmartPi-armbian/releases/download/v1.6.0/Yumi-smartpi1-bookworm-debian-server-2026-03-01-2139.img.xz",
+          "sha256": ""
+        },
+        {
+          "id": "smartpi-armbian-bookworm-desktop",
+          "name": "Armbian Bookworm Desktop",
+          "version": "1.6.0",
+          "size": "1.2 GB",
+          "url": "https://github.com/Yumi-Lab/SmartPi-armbian/releases/download/v1.6.0/Yumi-smartpi1-bookworm-debian-desktop-2026-03-01-2139.img.xz",
+          "sha256": ""
+        },
+        {
+          "id": "smartpi-armbian-noble-server",
+          "name": "Armbian Noble Server",
+          "version": "1.6.0",
+          "size": "0.9 GB",
+          "url": "https://github.com/Yumi-Lab/SmartPi-armbian/releases/download/v1.6.0/Yumi-smartpi1-noble-ubuntu-server-2026-03-01-2139.img.xz",
+          "sha256": ""
+        }
+      ]
+    },
+    {
+      "id": "raspberry-pi",
+      "name": "Raspberry Pi",
+      "brand": "Raspberry Pi",
+      "icon": "boards/raspberry-pi.png",
+      "os": []
+    },
+    {
+      "id": "other",
+      "name": "Other SBC",
+      "brand": "Other",
+      "icon": "boards/other.png",
+      "os": []
+    }
+  ]
+}

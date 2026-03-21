@@ -1,0 +1,190 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Inter font (bundled locally) ── */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/inter/inter-regular.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/inter/inter-medium.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/inter/inter-semibold.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/inter/inter-bold.woff2") format("woff2");
+}
+
+/* ── Design system custom properties ── */
+:root {
+  --yumi-bg: #0A0A0F;
+  --yumi-surface: #12121A;
+  --yumi-elevated: #1A1A26;
+  --yumi-border: #2A2A3A;
+  --yumi-primary: #FF6B35;
+  --yumi-accent: #10B981;
+  --yumi-danger: #EF4444;
+  --yumi-text: #E8E8ED;
+  --yumi-muted: #6B6B80;
+  --yumi-glow: rgba(255, 107, 53, 0.15);
+}
+
+/* ── Base layer ── */
+@layer base {
+  body {
+    font-family: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background-color: var(--yumi-bg);
+    color: var(--yumi-text);
+    margin: 0;
+  }
+
+  ::selection {
+    background-color: rgba(255, 107, 53, 0.3);
+    color: #fff;
+  }
+}
+
+/* ── Utility layer ── */
+@layer utilities {
+  .glass {
+    background: rgba(18, 18, 26, 0.6);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(42, 42, 58, 0.5);
+  }
+
+  .glow-orange {
+    box-shadow: 0 0 20px rgba(255, 107, 53, 0.15);
+  }
+
+  .glow-orange-strong {
+    box-shadow: 0 0 40px rgba(255, 107, 53, 0.3);
+  }
+}
+
+/* ── Shimmer gradient (used by animate-shimmer) ── */
+@keyframes shimmer-gradient {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.shimmer-bg {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.04) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer-gradient 2s linear infinite;
+}
+
+/* ── Timeline check stroke animation ── */
+@keyframes check-draw {
+  0% {
+    stroke-dashoffset: 24;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.timeline-check-icon polyline {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+  animation: check-draw 0.4s ease-out;
+}
+
+/* ── Drop zone animated border ── */
+@keyframes dash-rotate {
+  0% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -200; }
+}
+
+/* ── Circular progress rotation (indeterminate spin) ── */
+@keyframes progress-rotate {
+  0% { transform: rotate(-90deg); }
+  100% { transform: rotate(270deg); }
+}
+
+.progress-circle-group {
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+
+/* ── Particle burst for success state ── */
+@keyframes particle-fly {
+  0% {
+    transform: translate(0, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--px), var(--py)) scale(0);
+    opacity: 0;
+  }
+}
+
+.particle {
+  animation: particle-fly 0.8s ease-out forwards;
+}
+
+/* ── Reduced motion ── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .shimmer-bg {
+    animation: none;
+    background: rgba(255, 255, 255, 0.02);
+  }
+}
+
+/* ── Custom scrollbar ── */
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--yumi-bg);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--yumi-border);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--yumi-muted);
+}

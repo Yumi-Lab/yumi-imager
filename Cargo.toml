@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/yumi-core",
+    "crates/yumi-writer",
+    "crates/yumi-tauri",
+]

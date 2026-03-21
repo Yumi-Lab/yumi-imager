@@ -1,0 +1,75 @@
+{
+  "app": {
+    "title": "Yumi Imager",
+    "subtitle": "Flashez vos cartes SD en toute simplicité",
+    "language": "Langue"
+  },
+  "loading": {
+    "default": "Chargement...",
+    "detecting_disks": "Détection des disques...",
+    "downloading": "Téléchargement...",
+    "extracting": "Extraction...",
+    "catalog": "Chargement du catalogue..."
+  },
+  "board": {
+    "title": "Choisissez votre carte",
+    "select_brand": "Choisissez une marque...",
+    "select_board": "Choisissez une carte...",
+    "empty": "Aucune carte disponible"
+  },
+  "os": {
+    "title": "Choisissez une image",
+    "drop_custom": "Glissez une image ici ou cliquez pour parcourir",
+    "custom_label": "Image personnalisée",
+    "or_divider": "ou"
+  },
+  "sd": {
+    "title": "Choisissez la carte SD cible",
+    "no_disk": "Aucun disque amovible détecté",
+    "no_disk_hint": "Insérez une carte SD ou une clé USB",
+    "refresh": "Actualiser",
+    "type_sd": "SD",
+    "type_usb": "USB",
+    "size_warning": "Disque volumineux"
+  },
+  "flash": {
+    "title": "Flash",
+    "start": "Lancer le flash",
+    "cancel": "Annuler",
+    "downloading": "Téléchargement...",
+    "extracting": "Extraction...",
+    "writing": "Écriture...",
+    "verifying": "Vérification...",
+    "completed": "Flash terminé !",
+    "failed": "Échec du flash",
+    "confirm": {
+      "title": "Confirmer le flash",
+      "image": "Image :",
+      "device": "Cible :",
+      "size": "Taille :",
+      "model": "Modèle :",
+      "warning": "Toutes les données sur ce périphérique seront définitivement effacées. Cette action est irréversible.",
+      "type_device": "Tapez le nom du périphérique pour confirmer :",
+      "flash_button": "Flasher maintenant",
+      "wait": "Patientez..."
+    }
+  },
+  "timeline": {
+    "edit": "Modifier cette étape"
+  },
+  "error": {
+    "permission": "Yumi Imager a besoin des droits administrateur",
+    "disk_not_found": "Le disque a été retiré",
+    "download_failed": "Échec du téléchargement",
+    "checksum_mismatch": "L'image est corrompue (checksum incorrect)",
+    "extraction_failed": "Échec de l'extraction de l'image",
+    "write_failed": "Échec de l'écriture sur le disque",
+    "unsupported_format": "Format d'image non supporté",
+    "cancelled": "Opération annulée",
+    "disk_too_large": "Le disque cible est trop volumineux (max 512 Go)",
+    "system_disk": "Impossible d'écrire sur le disque système",
+    "fda_required": "Accès complet au disque requis — activez-le dans Réglages Système pour Yumi Imager, puis réessayez",
+    "generic": "Une erreur est survenue",
+    "dismiss": "Fermer"
+  }
+}

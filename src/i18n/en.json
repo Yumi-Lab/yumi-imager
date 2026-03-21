@@ -1,0 +1,75 @@
+{
+  "app": {
+    "title": "Yumi Imager",
+    "subtitle": "Flash SD cards the easy way",
+    "language": "Language"
+  },
+  "loading": {
+    "default": "Loading...",
+    "detecting_disks": "Detecting disks...",
+    "downloading": "Downloading...",
+    "extracting": "Extracting...",
+    "catalog": "Loading catalog..."
+  },
+  "board": {
+    "title": "Select your board",
+    "select_brand": "Select a brand...",
+    "select_board": "Select a board...",
+    "empty": "No boards available"
+  },
+  "os": {
+    "title": "Select an image",
+    "drop_custom": "Drop a custom image here or click to browse",
+    "custom_label": "Custom image",
+    "or_divider": "or"
+  },
+  "sd": {
+    "title": "Select target SD card",
+    "no_disk": "No removable disk detected",
+    "no_disk_hint": "Insert an SD card or USB drive",
+    "refresh": "Refresh",
+    "type_sd": "SD",
+    "type_usb": "USB",
+    "size_warning": "Large disk"
+  },
+  "flash": {
+    "title": "Flash",
+    "start": "Start flashing",
+    "cancel": "Cancel",
+    "downloading": "Downloading...",
+    "extracting": "Extracting...",
+    "writing": "Writing...",
+    "verifying": "Verifying...",
+    "completed": "Flash completed!",
+    "failed": "Flash failed",
+    "confirm": {
+      "title": "Confirm flash",
+      "image": "Image:",
+      "device": "Target:",
+      "size": "Size:",
+      "model": "Model:",
+      "warning": "All data on this device will be permanently erased. This action cannot be undone.",
+      "type_device": "Type the device name to confirm:",
+      "flash_button": "Flash now",
+      "wait": "Wait..."
+    }
+  },
+  "timeline": {
+    "edit": "Edit this step"
+  },
+  "error": {
+    "permission": "Yumi Imager needs administrator privileges",
+    "disk_not_found": "The disk has been removed",
+    "download_failed": "Download failed",
+    "checksum_mismatch": "The image is corrupted (checksum mismatch)",
+    "extraction_failed": "Image extraction failed",
+    "write_failed": "Failed to write image to disk",
+    "unsupported_format": "Unsupported image format",
+    "cancelled": "Operation cancelled",
+    "disk_too_large": "Target disk is too large (max 512 GB)",
+    "system_disk": "Cannot write to the system disk",
+    "fda_required": "Full Disk Access required — enable it in System Settings for Yumi Imager, then retry",
+    "generic": "An error occurred",
+    "dismiss": "Dismiss"
+  }
+}

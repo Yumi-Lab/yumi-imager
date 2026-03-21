@@ -1,5 +1,5 @@
 # Rust
-/src-tauri/target/
+target/
 **/*.rs.bk
 
 # Node
@@ -8,8 +8,9 @@ dist/
 .vite/
 
 # Tauri
-/src-tauri/WixTools/
-/src-tauri/gen/
+crates/yumi-tauri/gen/
+crates/yumi-tauri/bin/
+WixTools/
 
 # OS
 .DS_Store

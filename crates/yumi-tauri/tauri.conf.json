@@ -1,0 +1,43 @@
+{
+  "$schema": "https://raw.githubusercontent.com/tauri-apps/tauri/dev/crates/tauri-config-schema/schema.json",
+  "productName": "Yumi Imager",
+  "version": "0.1.0",
+  "identifier": "com.yumilab.imager",
+  "build": {
+    "frontendDist": "../../dist",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": { "script": "npm run dev", "cwd": "../../" },
+    "beforeBuildCommand": { "script": "npm run build", "cwd": "../../" }
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Yumi Imager",
+        "width": 500,
+        "height": 700,
+        "resizable": true,
+        "decorations": true,
+        "center": true,
+        "minWidth": 420,
+        "minHeight": 550
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' http://localhost:5173 ws://localhost:5173; script-src 'self' 'unsafe-eval' 'unsafe-inline' http://localhost:5173; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: http://localhost:5173; connect-src 'self' http://localhost:5173 ws://localhost:5173 https:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "externalBin": [
+      "bin/yumi-writer"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}
