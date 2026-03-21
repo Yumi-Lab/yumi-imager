@@ -179,6 +179,7 @@ pub async fn start_flash(
 }
 
 /// Resolve the path to the yumi-writer sidecar binary.
+#[allow(dead_code)]
 fn resolve_sidecar_path(app: &tauri::AppHandle) -> Result<String, String> {
     let sidecar_name = if cfg!(target_os = "windows") {
         "yumi-writer.exe"
@@ -232,6 +233,7 @@ fn resolve_sidecar_path(app: &tauri::AppHandle) -> Result<String, String> {
 }
 
 /// Run the sidecar with OS-specific privilege elevation.
+#[allow(dead_code, unused_variables)]
 fn run_elevated_sidecar(
     sidecar_path: &str,
     image_path: &str,
@@ -355,6 +357,7 @@ fn run_elevated_sidecar(
 }
 
 /// Check if a file path is in a macOS TCC-protected directory that root can't access.
+#[allow(dead_code)]
 fn needs_tmp_copy(path: &str) -> bool {
     if !cfg!(target_os = "macos") {
         return false;
@@ -369,6 +372,7 @@ fn needs_tmp_copy(path: &str) -> bool {
 
 
 /// Read the last WriteResponse from the progress file.
+#[allow(dead_code)]
 fn read_last_response(progress_path: &str) -> Option<WriteResponse> {
     let file = std::fs::File::open(progress_path).ok()?;
     let reader = BufReader::new(file);
