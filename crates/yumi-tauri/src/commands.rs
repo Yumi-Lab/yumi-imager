@@ -366,13 +366,6 @@ fn needs_tmp_copy(path: &str) -> bool {
     protected.iter().any(|dir| path.starts_with(&format!("{home}{dir}")))
 }
 
-/// Shell-quote a string for safe inclusion in a shell command.
-/// Uses single quotes with proper escaping.
-#[cfg(target_os = "macos")]
-fn shell_quote(s: &str) -> String {
-    // Replace single quotes with '\'' (end quote, escaped quote, start quote)
-    format!("'{}'", s.replace('\'', "'\\''"))
-}
 
 /// Read the last WriteResponse from the progress file.
 fn read_last_response(progress_path: &str) -> Option<WriteResponse> {
