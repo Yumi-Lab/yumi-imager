@@ -11,6 +11,8 @@ fn main() {
             commands::image_from_path,
             commands::list_disks,
             commands::start_flash,
+            commands::cancel_flash,
+            commands::cancel_flash_device,
             commands::check_full_disk_access,
             commands::open_fda_settings,
             commands::download_image,

@@ -18,10 +18,20 @@ interface FlashResult {
 }
 
 interface DownloadProgressPayload {
+  device?: string;
+  state?: string;
   bytes_done: number;
   bytes_total: number;
   speed_bps: number;
   eta_secs: number | null;
+}
+
+interface DiskProgress {
+  state: string;
+  bytesDown: number;
+  bytesTotal: number;
+  speedBps: number;
+  etaSecs: number | null;
 }
 
 const LOCALE_LABELS: Record<string, string> = {
@@ -29,7 +39,7 @@ const LOCALE_LABELS: Record<string, string> = {
   fr: "FR",
 };
 
-const BUILD_VERSION = "0.1.0-dev.7";
+const BUILD_VERSION = "0.1.0-dev.8";
 
 function App() {
   const { t, locale, setLocale, availableLocales } = useI18n();
@@ -50,12 +60,13 @@ function App() {
   const [loadingImages, setLoadingImages] = useState(false);
   const [loadingDisks, setLoadingDisks] = useState(false);
 
-  // Flash state
+  // Flash state (global + per-disk)
   const [flashState, setFlashState] = useState<FlashState | null>(null);
   const [flashBytes, setFlashBytes] = useState(0);
   const [flashTotal, setFlashTotal] = useState(0);
   const [flashSpeed, setFlashSpeed] = useState(0);
   const [flashEta, setFlashEta] = useState<number | null>(null);
+  const [diskProgressMap, setDiskProgressMap] = useState<Record<string, DiskProgress>>({});
 
 
   // Error state
@@ -89,14 +100,32 @@ function App() {
       .finally(() => setLoadingCatalog(false));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Listen for download progress events
+  // Listen for progress events — update global + per-disk state
   useEffect(() => {
     let unlisten: (() => void) | null = null;
     tauriListen<DownloadProgressPayload>("download-progress", (payload) => {
+      // Global progress (for download phase or single-disk)
       setFlashBytes(payload.bytes_done);
       setFlashTotal(payload.bytes_total);
       setFlashSpeed(payload.speed_bps);
       setFlashEta(payload.eta_secs);
+
+      // Per-disk progress
+      if (payload.device) {
+        const dev = payload.device;
+        const state = payload.state ?? "writing";
+        if (state === "verifying") setFlashState("verifying");
+        setDiskProgressMap((prev) => ({
+          ...prev,
+          [dev]: {
+            state,
+            bytesDown: payload.bytes_done,
+            bytesTotal: payload.bytes_total,
+            speedBps: payload.speed_bps,
+            etaSecs: payload.eta_secs,
+          },
+        }));
+      }
     }).then((fn) => { unlisten = fn; });
     return () => { unlisten?.(); };
   }, []);
@@ -127,13 +156,24 @@ function App() {
     [log],
   );
 
-  // Load disks
+  // Load disks — silent refresh (no loader after first load)
+  const disksLoadedOnce = useRef(false);
   const loadDisks = useCallback(() => {
-    setLoadingDisks(true);
+    if (!disksLoadedOnce.current) setLoadingDisks(true);
     tauriInvoke<DiskInfo[]>("list_disks")
-      .then((d) => setDisks(d))
+      .then((d) => {
+        // Only update state if the disk list actually changed
+        setDisks((prev) => {
+          const prevPaths = prev.map((p) => p.device_path).join(",");
+          const newPaths = d.map((p) => p.device_path).join(",");
+          return prevPaths === newPaths ? prev : d;
+        });
+      })
       .catch(() => setDisks([]))
-      .finally(() => setLoadingDisks(false));
+      .finally(() => {
+        disksLoadedOnce.current = true;
+        setLoadingDisks(false);
+      });
   }, []);
 
   // Image selection
@@ -165,31 +205,21 @@ function App() {
       });
   }, [loadDisks]);
 
-  // Disk selection -> start flash directly
-  const handleDiskSelect = useCallback((disk: DiskInfo) => {
-    log(`Disk selected: ${disk.short_name} (${disk.device_path}, ${disk.size_bytes} bytes, model=${disk.model})`);
-    setSelectedDisk(disk);
-    setFlashState(null);
-    setErrorKey(null);
-    startFlash(disk);
-  }, [selectedImage]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Full flash pipeline: download -> extract -> write -> verify
-  const startFlash = useCallback(async (disk: DiskInfo) => {
+  // Flash selected disks — download once, then write in parallel
+  const handleFlashDisks = useCallback(async (diskList: DiskInfo[]) => {
     if (!selectedImage) return;
 
-    log(`=== FLASH START ===`);
-    log(`Image: name=${selectedImage.name}, id=${selectedImage.id}, url=${selectedImage.url}, sha256=${selectedImage.sha256}, format=${(selectedImage as unknown as Record<string,string>).format}`);
-    log(`Disk: ${disk.device_path}`);
+    log(`=== FLASH START (${diskList.length} disk(s)) ===`);
+    log(`Image: name=${selectedImage.name}, url=${selectedImage.url}`);
+    setSelectedDisk(diskList[0]);
     setCurrentStep("flash");
     cancelledRef.current = false;
     setErrorKey(null);
+    setDiskProgressMap({});
 
     try {
-      // Check Full Disk Access on macOS
-      log("Checking Full Disk Access...");
+      // Check FDA
       const hasFDA = await tauriInvoke<boolean>("check_full_disk_access");
-      log(`FDA: ${hasFDA}`);
       if (!hasFDA) {
         log("ERROR: No Full Disk Access");
         setFlashState("failed");
@@ -198,24 +228,13 @@ function App() {
         return;
       }
 
-      log("Re-detecting disks...");
-      const freshDisks = await tauriInvoke<DiskInfo[]>("list_disks");
-      log(`Disks found: ${freshDisks.map(d => d.device_path).join(", ")}`);
-      const stillPresent = freshDisks.some((d) => d.device_path === disk.device_path);
-      if (!stillPresent) {
-        log("ERROR: disk no longer present");
-        setFlashState("failed");
-        setErrorKey("error.disk_not_found");
-        return;
-      }
-
+      // Resolve image path — download if needed (only once)
       let imagePath: string;
-
       const isLocalFile = !selectedImage.url || !selectedImage.url.startsWith("http");
-      log(`isLocalFile=${isLocalFile}`);
+
       if (isLocalFile) {
         imagePath = selectedImage.url || selectedImage.id;
-        log(`Using local file: ${imagePath}`);
+        log(`Local file: ${imagePath}`);
       } else {
         setFlashState("downloading");
         setFlashBytes(0);
@@ -230,7 +249,7 @@ function App() {
         });
         log(`Downloaded to: ${imagePath}`);
 
-        if (cancelledRef.current) { log("Cancelled after download"); setFlashState("cancelled"); return; }
+        if (cancelledRef.current) { setFlashState("cancelled"); return; }
 
         if (!imagePath.endsWith(".img")) {
           setFlashState("extracting");
@@ -243,34 +262,46 @@ function App() {
           });
           log(`Extracted to: ${imagePath}`);
 
-          if (cancelledRef.current) { log("Cancelled after extract"); setFlashState("cancelled"); return; }
+          if (cancelledRef.current) { setFlashState("cancelled"); return; }
         }
       }
 
+      // Flash all disks in parallel with the local image
       setFlashState("writing");
       setFlashBytes(0);
       setFlashTotal(0);
       setFlashSpeed(0);
       setFlashEta(null);
-      log(`Writing: image=${imagePath} -> device=${disk.device_path}`);
 
-      const result = await tauriInvoke<FlashResult>("start_flash", {
-        request: {
-          image_path: imagePath,
-          device_path: disk.device_path,
-        },
-      });
-      log(`Flash result: success=${result.success}, message=${result.message}`);
+      log(`Writing to ${diskList.length} disk(s) in parallel`);
+      const results = await Promise.all(diskList.map(async (disk) => {
+        log(`Writing: ${imagePath} -> ${disk.device_path}`);
+        try {
+          const result = await tauriInvoke<FlashResult>("start_flash", {
+            request: { image_path: imagePath, device_path: disk.device_path },
+          });
+          log(`${disk.short_name}: success=${result.success}, message=${result.message}`);
+          return result;
+        } catch (err) {
+          log(`${disk.short_name}: EXCEPTION ${err}`);
+          return { flash_id: "", success: false, message: String(err) } as FlashResult;
+        }
+      }));
 
-      if (cancelledRef.current) { setFlashState("cancelled"); return; }
+      const allSuccess = results.every((r) => r.success);
+      const failures = results.filter((r) => !r.success);
 
-      if (result.success) {
-        log("=== FLASH COMPLETED ===");
+      if (cancelledRef.current) {
+        log("=== FLASH CANCELLED ===");
+        setFlashState("cancelled");
+      } else if (allSuccess) {
+        log("=== ALL FLASH COMPLETED ===");
         setFlashState("completed");
       } else {
-        log(`=== FLASH FAILED: ${result.message} ===`);
+        const errMsg = failures.map((r) => r.message).join("; ");
+        log(`=== FLASH FAILED: ${errMsg} ===`);
         setFlashState("failed");
-        setErrorKey(mapErrorToKey(result.message ?? "write_failed"));
+        setErrorKey(mapErrorToKey(errMsg || "write_failed"));
       }
     } catch (err) {
       log(`=== FLASH EXCEPTION: ${err} ===`);
@@ -281,13 +312,21 @@ function App() {
         setErrorKey(mapErrorToKey(String(err)));
       }
     }
-  }, [selectedImage, log]);
+  }, [selectedImage, log]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Cancel flash
+  // Cancel all flash — kill all dd processes
   const handleCancelFlash = useCallback(() => {
     cancelledRef.current = true;
     setFlashState("cancelled");
-  }, []);
+    log("Cancel ALL — killing dd processes");
+    tauriInvoke("cancel_flash").catch(() => {});
+  }, [log]);
+
+  // Cancel a single disk — kill dd for that specific device
+  const handleCancelDisk = useCallback((device: string) => {
+    log(`Cancel disk: ${device}`);
+    tauriInvoke("cancel_flash_device", { devicePath: device }).catch(() => {});
+  }, [log]);
 
 
   // Dismiss error
@@ -373,7 +412,7 @@ function App() {
         <DiskSelector
           disks={disks}
           loading={loadingDisks}
-          onSelect={handleDiskSelect}
+          onFlash={handleFlashDisks}
           onRefresh={loadDisks}
         />
       ),
@@ -391,6 +430,8 @@ function App() {
           speedBps={flashSpeed}
           etaSecs={flashEta}
           onCancel={handleCancelFlash}
+          onCancelDisk={handleCancelDisk}
+          diskProgress={diskProgressMap}
         />
       ),
     },

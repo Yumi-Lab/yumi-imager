@@ -15,27 +15,35 @@
           "sha256": ""
         },
         {
-          "id": "smartpi-armbian-bookworm-server",
+          "id": "smartpi1-bookworm-server",
           "name": "Armbian Bookworm Server",
           "version": "1.6.0",
-          "size": "0.9 GB",
-          "url": "https://github.com/Yumi-Lab/SmartPi-armbian/releases/download/v1.6.0/Yumi-smartpi1-bookworm-debian-server-2026-03-01-2139.img.xz",
+          "size": "0.4 GB",
+          "url": "https://github.com/Yumi-Lab/SmartPi-armbian/releases/download/v1.6.0/Yumi-smartpi1-bookworm-debian12-server-2026-03-01-2139.img.xz",
           "sha256": ""
         },
         {
-          "id": "smartpi-armbian-bookworm-desktop",
+          "id": "smartpi1-bookworm-desktop",
           "name": "Armbian Bookworm Desktop",
           "version": "1.6.0",
-          "size": "1.2 GB",
-          "url": "https://github.com/Yumi-Lab/SmartPi-armbian/releases/download/v1.6.0/Yumi-smartpi1-bookworm-debian-desktop-2026-03-01-2139.img.xz",
+          "size": "0.8 GB",
+          "url": "https://github.com/Yumi-Lab/SmartPi-armbian/releases/download/v1.6.0/Yumi-smartpi1-bookworm-debian12-desktop-2026-03-01-2139.img.xz",
           "sha256": ""
         },
         {
-          "id": "smartpi-armbian-noble-server",
+          "id": "smartpi1-noble-server",
           "name": "Armbian Noble Server",
           "version": "1.6.0",
-          "size": "0.9 GB",
-          "url": "https://github.com/Yumi-Lab/SmartPi-armbian/releases/download/v1.6.0/Yumi-smartpi1-noble-ubuntu-server-2026-03-01-2139.img.xz",
+          "size": "0.4 GB",
+          "url": "https://github.com/Yumi-Lab/SmartPi-armbian/releases/download/v1.6.0/Yumi-smartpi1-noble-ubuntu24.04-server-2026-03-01-2139.img.xz",
+          "sha256": ""
+        },
+        {
+          "id": "smartpi1-noble-desktop",
+          "name": "Armbian Noble Desktop",
+          "version": "1.6.0",
+          "size": "0.8 GB",
+          "url": "https://github.com/Yumi-Lab/SmartPi-armbian/releases/download/v1.6.0/Yumi-smartpi1-noble-ubuntu24.04-desktop-2026-03-01-2139.img.xz",
           "sha256": ""
         }
       ]

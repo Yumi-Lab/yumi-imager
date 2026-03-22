@@ -155,16 +155,23 @@ pub async fn download_and_extract_stream(
 
     let total = response.content_length().unwrap_or(0);
 
-    // Convert the response body stream into an AsyncRead
+    // Convert the response body stream into an AsyncRead, counting network bytes
+    let network_bytes = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let net_counter = network_bytes.clone();
     let byte_stream = response
         .bytes_stream()
-        .map(|result| result.map_err(std::io::Error::other));
+        .map(move |result| {
+            result.map(|bytes| {
+                net_counter.fetch_add(bytes.len() as u64, std::sync::atomic::Ordering::Relaxed);
+                bytes
+            })
+            .map_err(std::io::Error::other)
+        });
     let stream_reader = StreamReader::new(byte_stream);
     let buf_reader = BufReader::new(stream_reader);
 
     let mut file = File::create(dst).await?;
     let mut buf = vec![0u8; 4 * 1024 * 1024]; // 4 MiB
-    let mut total_written: u64 = 0;
     let start = Instant::now();
 
     match format {
@@ -175,24 +182,21 @@ pub async fn download_and_extract_stream(
                     .read(&mut buf)
                     .await
                     .map_err(|e| YumiError::ExtractionFailed(format!("gzip stream: {e}")))?;
-                if n == 0 {
-                    break;
-                }
+                if n == 0 { break; }
                 file.write_all(&buf[..n]).await?;
-                total_written += n as u64;
 
                 if let Some(ref cb) = progress {
+                    let downloaded = network_bytes.load(std::sync::atomic::Ordering::Relaxed);
                     let elapsed = start.elapsed().as_secs_f64();
-                    let speed = if elapsed > 0.0 {
-                        (total_written as f64 / elapsed) as u64
-                    } else {
-                        0
-                    };
+                    let speed = if elapsed > 0.0 { (downloaded as f64 / elapsed) as u64 } else { 0 };
+                    let eta = if speed > 0 && total > downloaded {
+                        Some((total - downloaded) / speed)
+                    } else { None };
                     cb(DownloadProgress {
-                        bytes_done: total_written,
+                        bytes_done: downloaded,
                         bytes_total: total,
                         speed_bps: speed,
-                        eta_secs: None, // Hard to estimate for streaming decompress
+                        eta_secs: eta,
                     });
                 }
             }
@@ -204,24 +208,21 @@ pub async fn download_and_extract_stream(
                     .read(&mut buf)
                     .await
                     .map_err(|e| YumiError::ExtractionFailed(format!("xz stream: {e}")))?;
-                if n == 0 {
-                    break;
-                }
+                if n == 0 { break; }
                 file.write_all(&buf[..n]).await?;
-                total_written += n as u64;
 
                 if let Some(ref cb) = progress {
+                    let downloaded = network_bytes.load(std::sync::atomic::Ordering::Relaxed);
                     let elapsed = start.elapsed().as_secs_f64();
-                    let speed = if elapsed > 0.0 {
-                        (total_written as f64 / elapsed) as u64
-                    } else {
-                        0
-                    };
+                    let speed = if elapsed > 0.0 { (downloaded as f64 / elapsed) as u64 } else { 0 };
+                    let eta = if speed > 0 && total > downloaded {
+                        Some((total - downloaded) / speed)
+                    } else { None };
                     cb(DownloadProgress {
-                        bytes_done: total_written,
+                        bytes_done: downloaded,
                         bytes_total: total,
                         speed_bps: speed,
-                        eta_secs: None,
+                        eta_secs: eta,
                     });
                 }
             }
@@ -231,10 +232,11 @@ pub async fn download_and_extract_stream(
 
     file.flush().await?;
 
+    let final_downloaded = network_bytes.load(std::sync::atomic::Ordering::Relaxed);
     tracing::info!(
-        "streaming extract complete: {} ({} bytes decompressed)",
+        "streaming extract complete: {} ({} bytes downloaded)",
         dst.display(),
-        total_written
+        final_downloaded
     );
 
     Ok(dst.to_path_buf())

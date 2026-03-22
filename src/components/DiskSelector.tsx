@@ -6,7 +6,7 @@ import type { DiskInfo } from "../types/flash";
 interface DiskSelectorProps {
   disks: DiskInfo[];
   loading: boolean;
-  onSelect: (disk: DiskInfo) => void;
+  onFlash: (disks: DiskInfo[]) => void;
   onRefresh: () => void;
 }
 
@@ -122,9 +122,24 @@ function RefreshIcon({ className }: { className?: string }) {
   );
 }
 
-export function DiskSelector({ disks, loading, onSelect, onRefresh }: DiskSelectorProps) {
+export function DiskSelector({ disks, loading, onFlash, onRefresh }: DiskSelectorProps) {
   const { t } = useI18n();
   const [refreshHover, setRefreshHover] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+
+  const toggleDisk = (devicePath: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(devicePath)) next.delete(devicePath);
+      else next.add(devicePath);
+      return next;
+    });
+  };
+
+  const handleFlash = () => {
+    const selectedDisks = disks.filter((d) => selected.has(d.device_path));
+    if (selectedDisks.length > 0) onFlash(selectedDisks);
+  };
 
   if (loading) {
     return <Loader text={t("loading.detecting_disks")} />;
@@ -133,31 +148,44 @@ export function DiskSelector({ disks, loading, onSelect, onRefresh }: DiskSelect
   return (
     <div className="w-full space-y-3">
       {disks.length === 0 ? (
-        /* ── Empty state ── */
         <div className="flex flex-col items-center justify-center py-10 animate-fade-in">
           <EmptyDiskIcon className="w-16 h-16 text-yumi-muted mb-4" />
           <p className="text-yumi-muted text-sm font-medium">{t("sd.no_disk")}</p>
           <p className="text-yumi-muted/60 text-xs mt-1">{t("sd.no_disk_hint")}</p>
         </div>
       ) : (
-        /* ── Disk cards ── */
         disks.map((disk) => {
           const ratio = capacityRatio(disk.size_bytes);
           const type = diskType(disk.device_path, disk.model);
           const barColor = capacityColor(ratio);
+          const checked = selected.has(disk.device_path);
 
           return (
             <button
               key={disk.device_path}
-              onClick={() => onSelect(disk)}
-              className="group w-full glass rounded-card p-4 text-left cursor-pointer
+              onClick={() => toggleDisk(disk.device_path)}
+              className={`group w-full glass rounded-card p-4 text-left cursor-pointer
                          transition-all duration-200
-                         hover:shadow-glow hover:border-yumi-primary/40 hover:scale-[1.02]
                          focus:outline-none focus:ring-2 focus:ring-yumi-primary/50 focus:ring-offset-2 focus:ring-offset-yumi-bg
-                         active:scale-[0.98]"
+                         active:scale-[0.98]
+                         ${checked
+                           ? "border-yumi-primary/60 shadow-glow scale-[1.01]"
+                           : "hover:shadow-glow hover:border-yumi-primary/40 hover:scale-[1.02]"}`}
               aria-label={`${disk.short_name} ${formatSize(disk.size_bytes)}`}
             >
-              <div className="flex items-start gap-3">
+              <div className="flex items-center gap-3">
+                {/* Checkbox */}
+                <div className={`shrink-0 w-5 h-5 rounded border-2 flex items-center justify-center transition-all duration-200
+                                ${checked
+                                  ? "bg-yumi-primary border-yumi-primary"
+                                  : "border-yumi-border group-hover:border-yumi-muted"}`}>
+                  {checked && (
+                    <svg className="w-3 h-3 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                  )}
+                </div>
+
                 {/* Icon */}
                 <div className="shrink-0 w-10 h-10 flex items-center justify-center rounded-xl bg-yumi-elevated/80 border border-yumi-border/50 group-hover:border-yumi-primary/30 transition-colors">
                   {type === "usb" ? (
@@ -173,26 +201,18 @@ export function DiskSelector({ disks, loading, onSelect, onRefresh }: DiskSelect
                     <span className="text-sm font-semibold text-yumi-text truncate">
                       {disk.short_name}
                     </span>
-
-                    {/* Type badge */}
                     <span className="shrink-0 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider rounded-full bg-yumi-elevated border border-yumi-border/50 text-yumi-muted">
                       {t(type === "usb" ? "sd.type_usb" : "sd.type_sd")}
                     </span>
-
-                    {/* Size warning badge */}
+                    {disk.model && (
+                      <span className="text-xs text-yumi-muted truncate">{disk.model}</span>
+                    )}
                     {disk.size_warning && (
                       <span className="shrink-0 px-2 py-0.5 text-[10px] font-semibold rounded-full bg-yumi-danger/10 border border-yumi-danger/30 text-yumi-danger animate-glow-pulse">
                         {t("sd.size_warning")}
                       </span>
                     )}
                   </div>
-
-                  {/* Model */}
-                  {disk.model && (
-                    <p className="text-xs text-yumi-muted mt-0.5 truncate">{disk.model}</p>
-                  )}
-
-                  {/* Capacity bar */}
                   <div className="mt-2 flex items-center gap-2">
                     <div className="flex-1 h-1.5 rounded-full bg-yumi-elevated overflow-hidden">
                       <div
@@ -211,7 +231,21 @@ export function DiskSelector({ disks, loading, onSelect, onRefresh }: DiskSelect
         })
       )}
 
-      {/* ── Refresh button ── */}
+      {/* Flash button — visible when disks are selected */}
+      {selected.size > 0 && (
+        <button
+          onClick={handleFlash}
+          className="w-full py-3 text-sm font-semibold rounded-button
+                     bg-gradient-to-r from-yumi-primary to-orange-500 text-white
+                     hover:shadow-glow-strong active:scale-[0.97]
+                     transition-all duration-200
+                     focus:outline-none focus:ring-2 focus:ring-yumi-primary/40"
+        >
+          {t("flash.start")} ({selected.size})
+        </button>
+      )}
+
+      {/* Refresh button */}
       <button
         onClick={onRefresh}
         onMouseEnter={() => setRefreshHover(true)}

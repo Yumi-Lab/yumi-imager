@@ -8,7 +8,7 @@
 
 ---
 
-Yumi Imager is a lightweight desktop application that downloads and flashes Yumi Lab OS images (RetroMi, YumiOS, SmartPi-armbian) directly to SD cards. No terminal, no manual extraction — just select, flash, done.
+Yumi Imager is a lightweight desktop application that downloads and flashes Yumi Lab OS images (RetroMi, YumiOS, SmartPi-armbian) directly to SD cards. Select brand, board, image, target disks — flash.
 
 ---
 
@@ -16,14 +16,16 @@ Yumi Imager is a lightweight desktop application that downloads and flashes Yumi
 
 | Feature | Details |
 |---------|---------|
-| **Image catalog** | Auto-fetches available images from Yumi Lab GitHub releases |
-| **One-click flash** | Download → extract → write in a single operation |
-| **Split archive support** | Handles `.7z.001 + .002` split files transparently |
-| **SD card detection** | Auto-detects removable drives, shows name + size |
-| **Progress tracking** | Real-time progress bar for download, extraction, and flash |
-| **Checksum verify** | SHA256 verification after flash (optional) |
-| **Cross-platform** | Windows, macOS, Linux — native performance |
-| **Lightweight** | ~10 MB binary (vs 150 MB Electron apps) |
+| **Board catalog** | Select brand → board → OS image from built-in catalog |
+| **Custom images** | Browse for local `.img`, `.img.xz`, `.img.gz`, `.zip` files |
+| **Multi-disk parallel flash** | Select multiple SD cards, flash them simultaneously |
+| **Streaming download+extract** | Downloads `.xz`/`.gz` images and decompresses on-the-fly |
+| **Post-write verification** | SHA256 hash comparison between source image and written disk |
+| **Real-time progress** | Download speed, write speed, ETA per disk |
+| **macOS privilege elevation** | Native password dialog via `sudo -A` with askpass |
+| **Full Disk Access check** | Detects FDA and opens System Settings if needed |
+| **i18n** | English / French |
+| **Lightweight** | ~10 MB binary (Tauri 2, not Electron) |
 
 ---
 
@@ -31,185 +33,87 @@ Yumi Imager is a lightweight desktop application that downloads and flashes Yumi
 
 | Image | Board | Description |
 |-------|-------|-------------|
-| **RetroMi** | SmartPi One (H3) | Retrogaming station — EmulationStation + 80 emulators |
 | **YumiOS** | SmartPi One (H3) | Klipper 3D printing OS |
-| **SmartPi-armbian** | SmartPi One (H3) | Base Armbian Bookworm server |
-| *Future* | SmartPi 4 (H618) | arm64 variants |
+| **Armbian Bookworm** | SmartPi One (H3) | Desktop + Server variants |
+| **Armbian Noble** | SmartPi One (H3) | Desktop + Server variants |
+| **Custom .img** | Any SBC / Raspberry Pi | Drag & drop any image file |
 
 ---
 
 ## Tech stack
 
-| Layer | Technology | Why |
-|-------|-----------|-----|
-| **Framework** | [Tauri 2](https://v2.tauri.app/) | Native performance, ~10 MB binary, Rust backend |
-| **Backend** | Rust | Disk I/O, 7z extraction, SHA256, GitHub API |
-| **Frontend** | React + TypeScript | Simple 3-step wizard UI |
-| **Styling** | Tailwind CSS | Fast, consistent, dark mode |
-| **Build/CI** | GitHub Actions | Auto-build Win/Mac/Linux on tag push |
-
-### Key Rust crates
-
-| Crate | Purpose |
-|-------|---------|
-| `reqwest` | HTTP client — download images from GitHub releases |
-| `sevenz-rust` | Extract .7z split archives natively |
-| `sha2` | SHA256 checksum verification |
-| `sysinfo` | Detect removable drives (SD cards) |
-| `tokio` | Async runtime for non-blocking I/O |
+| Layer | Technology |
+|-------|-----------|
+| **Framework** | [Tauri 2](https://v2.tauri.app/) |
+| **Backend** | Rust (3 crates: yumi-core, yumi-tauri, yumi-writer) |
+| **Frontend** | React + TypeScript + Tailwind CSS |
+| **Build/CI** | GitHub Actions (Linux, macOS ARM64, Windows) |
 
 ---
 
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────┐
-│                 Yumi Imager                  │
-│                                             │
-│  ┌─────────────────────────────────────┐    │
-│  │         React Frontend (UI)         │    │
-│  │                                     │    │
-│  │  ┌───────┐ ┌──────┐ ┌───────────┐  │    │
-│  │  │Select │→│Select│→│  Flash +  │  │    │
-│  │  │ Image │ │  SD  │ │ Progress  │  │    │
-│  │  └───────┘ └──────┘ └───────────┘  │    │
-│  └──────────────┬──────────────────────┘    │
-│                 │ Tauri IPC (invoke)         │
-│  ┌──────────────▼──────────────────────┐    │
-│  │        Rust Backend (Tauri)         │    │
-│  │                                     │    │
-│  │  catalog.rs   → GitHub API fetch    │    │
-│  │  download.rs  → HTTP + progress     │    │
-│  │  extract.rs   → 7z split handling   │    │
-│  │  disk.rs      → SD detect + write   │    │
-│  │  verify.rs    → SHA256 check        │    │
-│  └─────────────────────────────────────┘    │
-└─────────────────────────────────────────────┘
-```
-
----
-
-## User flow
-
-```
-1. Launch Yumi Imager
-2. See list of available images (fetched from GitHub)
-   ├── RetroMi v1.0.5 — Retrogaming (2.5 GB)
-   ├── YumiOS v2.1.0 — Klipper 3D printing (1.8 GB)
-   └── SmartPi-armbian v1.6.0 — Base server (0.9 GB)
-3. Select an image
-4. Select target SD card (auto-detected, shows /dev/sdX + size)
-5. Click "Flash"
-   ├── Downloading... ████████░░ 80%
-   ├── Extracting...  ██████████ 100%
-   ├── Flashing...    ██████░░░░ 60%
-   └── Verifying...   ██████████ Done ✓
-6. Done — eject SD and boot
-```
-
----
-
-## Project structure
-
-```
 yumi-imager/
-├── src-tauri/                # Rust backend
-│   ├── src/
-│   │   ├── main.rs           # Tauri app entry point
-│   │   ├── catalog.rs        # Fetch image list from GitHub API
-│   │   ├── download.rs       # Download with progress + resume
-│   │   ├── extract.rs        # 7z split extraction
-│   │   ├── disk.rs           # SD card detection + raw write
-│   │   └── verify.rs         # SHA256 post-flash verification
-│   ├── Cargo.toml
-│   └── tauri.conf.json       # Tauri config (app name, window, permissions)
-├── src/                      # React frontend
-│   ├── App.tsx               # Main wizard layout
-│   ├── components/
-│   │   ├── ImageSelector.tsx  # Step 1: choose image
-│   │   ├── DiskSelector.tsx   # Step 2: choose SD card
-│   │   └── FlashProgress.tsx  # Step 3: flash + progress
-│   ├── hooks/
-│   │   └── useTauri.ts       # Tauri IPC wrapper
-│   ├── main.tsx
-│   └── index.css             # Tailwind
-├── public/
-│   └── yumi-imager-icon.png  # App icon
-├── .github/
-│   └── workflows/
-│       └── release.yml       # Build Win/Mac/Linux on tag
-├── package.json
-├── tailwind.config.js
-├── tsconfig.json
-├── LICENSE                   # GPL-3.0
-└── README.md
+├── crates/
+│   ├── yumi-core/      # Core library: catalog, disk detection, download, extract, verify
+│   ├── yumi-tauri/     # Tauri app: commands, window, events
+│   └── yumi-writer/    # Elevated sidecar for raw disk writing (Linux/Windows)
+├── src/                # React frontend
+│   ├── components/     # BoardSelector, ImageSelector, DiskSelector, FlashProgress, Timeline
+│   ├── i18n/           # en.json, fr.json
+│   └── App.tsx         # Main wizard flow
+├── catalog.json        # Board + OS image definitions (embedded at compile time)
+└── public/             # Static assets (board icons, fonts)
 ```
 
----
-
-## Roadmap
-
-### v1.0 — MVP
-- [ ] Image catalog from GitHub releases API
-- [ ] SD card detection (Linux, macOS, Windows)
-- [ ] Download with progress bar
-- [ ] 7z split extraction
-- [ ] Raw disk write with progress
-- [ ] SHA256 verification
-- [ ] GitHub Actions CI (build 3 platforms)
-
-### v1.1 — Polish
-- [ ] Auto-update (Tauri updater)
-- [ ] Download resume on network failure
-- [ ] Image cache (don't re-download)
-- [ ] Dark/light theme toggle
-- [ ] Localization (FR/EN)
-
-### v2.0 — Advanced
-- [ ] Wi-Fi pre-configuration (write config to SD before first boot)
-- [ ] Custom hostname input
-- [ ] Flash multiple SD cards sequentially
-- [ ] Image changelog display
+On macOS, flash uses `sudo dd` directly (not the sidecar) due to Full Disk Access requirements.
 
 ---
 
 ## Development
 
 ```bash
-# Prerequisites
-# - Rust (rustup.rs)
-# - Node.js 20+
-# - Tauri CLI: cargo install tauri-cli
-
-# Install dependencies
+# Prerequisites: Rust toolchain, Node.js 20+, Tauri CLI
 npm install
-
-# Dev mode (hot reload)
-cargo tauri dev
-
-# Build release
-cargo tauri build
+bash scripts/dev.sh
 ```
 
 ---
 
-## Why not Balena Etcher / rpi-imager?
+## Known Issues
 
-| | Yumi Imager | Balena Etcher | rpi-imager |
-|---|---|---|---|
-| Binary size | ~10 MB | ~150 MB | ~50 MB |
-| Image catalog | Yumi Lab images | None (manual select) | Raspberry Pi only |
-| Split 7z support | Native | No | No |
-| Branding | Yumi Lab | Balena | Raspberry Pi |
-| Allwinner H3 compat | Validated | Known issues | Not tested |
+### Flash events & progress system
 
-Balena Etcher is known to produce **non-bootable** images on AllWinner H3 boards. Yumi Imager handles the specific requirements of SmartPi hardware.
+The multi-disk flash system has architectural limitations:
+
+- **Single global state** — One `flashState` for all disks. When one disk enters "verifying", the global state changes for all
+- **Progress overlap** — SIGINFO signals to `dd` can mix between disks during parallel writes
+- **Cancel per disk** — Uses `lsof` to find the dd PID for a specific device, which may not always work. Global cancel (`killall dd`) kills all dd processes
+- **Skip verification** — Button only works reliably for one disk at a time
+- **No progress during preparation** — TCC copy to `/tmp`, disk unmount, and password prompt show "Preparing..." without progress bar
+- **Cached download** — If image is already cached, download step completes instantly with no feedback
+
+### Planned fix
+
+Refactor to a **per-disk state machine** where each disk independently tracks its own state (preparing → writing → verifying → completed/failed/cancelled) with dedicated process tracking (PID storage per device for targeted kill).
+
+---
+
+## CI/CD
+
+GitHub Actions builds for:
+- Linux x86_64 (.deb, .AppImage)
+- macOS ARM64 (.dmg)
+- Windows x64 (.msi)
+
+Triggered on tag push (`v*`). Quality checks run on PRs.
 
 ---
 
 ## License
 
-GPL-3.0 — see [LICENSE](LICENSE).
+GPL-3.0
 
 ---
 

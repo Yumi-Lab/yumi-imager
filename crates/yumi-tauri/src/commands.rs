@@ -85,6 +85,58 @@ pub async fn list_disks() -> Result<Vec<DiskInfo>, String> {
     backend.list_removable().map_err(|e| e.to_string())
 }
 
+/// Cancel all running dd processes.
+#[tauri::command]
+pub fn cancel_flash() {
+    #[cfg(unix)]
+    {
+        let askpass_path = std::env::temp_dir().join("yumi-askpass.sh");
+        let _ = Command::new("sudo")
+            .env("SUDO_ASKPASS", askpass_path.to_str().unwrap_or(""))
+            .arg("-A")
+            .arg("killall")
+            .arg("dd")
+            .output();
+    }
+}
+
+/// Cancel dd for a specific device by finding its PID via lsof.
+#[tauri::command]
+pub fn cancel_flash_device(device_path: String) {
+    #[cfg(unix)]
+    {
+        let askpass_path = std::env::temp_dir().join("yumi-askpass.sh");
+        // Find PID of dd writing to this device (or its raw variant)
+        let raw_device = if device_path.starts_with("/dev/disk") {
+            device_path.replacen("/dev/disk", "/dev/rdisk", 1)
+        } else {
+            device_path.clone()
+        };
+        // lsof to find the dd process using this device
+        if let Ok(output) = Command::new("sudo")
+            .env("SUDO_ASKPASS", askpass_path.to_str().unwrap_or(""))
+            .arg("-A")
+            .arg("lsof")
+            .arg("-t")
+            .arg(&raw_device)
+            .output()
+        {
+            let pids = String::from_utf8_lossy(&output.stdout);
+            for pid in pids.lines() {
+                let pid = pid.trim();
+                if !pid.is_empty() {
+                    let _ = Command::new("sudo")
+                        .env("SUDO_ASKPASS", askpass_path.to_str().unwrap_or(""))
+                        .arg("-A")
+                        .arg("kill")
+                        .arg(pid)
+                        .output();
+                }
+            }
+        }
+    }
+}
+
 /// Start a flash operation via the elevated yumi-writer sidecar.
 ///
 /// On macOS, uses `osascript` to prompt for admin privileges.
@@ -129,9 +181,10 @@ pub async fn start_flash(
     let sidecar = sidecar_path.clone();
     let progress = progress_path.clone();
     let img_path = image_for_sidecar.clone();
+    let app_handle = app.clone();
 
     let result = tokio::task::spawn_blocking(move || {
-        run_elevated_sidecar(&sidecar, &img_path, &device_path, &flash_id_str, &progress)
+        run_elevated_sidecar(&sidecar, &img_path, &device_path, &flash_id_str, &progress, &app_handle)
     })
     .await
     .map_err(|e| format!("task join error: {e}"))?;
@@ -240,6 +293,7 @@ fn run_elevated_sidecar(
     device_path: &str,
     flash_id: &str,
     progress_file: &str,
+    app: &tauri::AppHandle,
 ) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
@@ -256,11 +310,26 @@ fn run_elevated_sidecar(
             .chars().take_while(|c| c.is_ascii_digit()).collect();
         let base_disk = format!("/dev/disk{disk_num}");
 
+        // Get image file size for progress calculation
+        let image_size = std::fs::metadata(image_path)
+            .map(|m| m.len())
+            .unwrap_or(0);
+
         // Create an askpass script that prompts for password via native macOS dialog
         let askpass_path = std::env::temp_dir().join("yumi-askpass.sh");
         std::fs::write(&askpass_path, "#!/bin/sh\nosascript -e 'display dialog \"Yumi Imager requires admin access to write to the SD card.\" & return & return & \"Password:\" default answer \"\" with hidden answer with icon caution with title \"Yumi Imager\"' -e 'text returned of result' 2>/dev/null\n")
             .map_err(|e| format!("cannot create askpass: {e}"))?;
         let _ = Command::new("chmod").arg("+x").arg(&askpass_path).status();
+
+        // Emit preparing state
+        let _ = app.emit("download-progress", DownloadProgressEvent {
+            device: Some(device_path.to_string()),
+            state: Some("preparing".into()),
+            bytes_done: 0,
+            bytes_total: 0,
+            speed_bps: 0,
+            eta_secs: None,
+        });
 
         // Unmount disk first (doesn't need root)
         let unmount = Command::new("diskutil")
@@ -273,8 +342,10 @@ fn run_elevated_sidecar(
             return Err(format!("unmount failed: {stderr}"));
         }
 
-        // Use sudo with SUDO_ASKPASS — sudo is a system binary with Full Disk Access
-        let output = Command::new("sudo")
+        // Spawn dd with sudo — capture stderr for progress parsing
+        use std::process::Stdio;
+
+        let mut child = Command::new("sudo")
             .env("SUDO_ASKPASS", askpass_path.to_str().unwrap_or(""))
             .arg("-A")
             .arg("dd")
@@ -282,18 +353,170 @@ fn run_elevated_sidecar(
             .arg(format!("of={raw_device}"))
             .arg("bs=4m")
             .current_dir("/tmp")
-            .output()
-            .map_err(|e| format!("sudo dd failed: {e}"))?;
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("sudo dd spawn failed: {e}"))?;
+
+        // Spawn a thread to poll dd progress via pgrep + SIGINFO every 2s
+        let askpass_for_signal = askpass_path.clone();
+        let app_for_write = app.clone();
+        let image_size_for_thread = image_size;
+        let child_id = child.id();
+
+        let signal_handle = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            let start = std::time::Instant::now();
+            loop {
+                // Find dd PID via pgrep (any dd process running as root)
+                let pgrep = Command::new("pgrep").arg("-x").arg("dd").output();
+                if let Ok(out) = pgrep {
+                    let pids = String::from_utf8_lossy(&out.stdout);
+                    for pid in pids.lines() {
+                        let pid = pid.trim();
+                        if !pid.is_empty() {
+                            // Send SIGINFO — dd will output progress to stderr
+                            let _ = Command::new("sudo")
+                                .env("SUDO_ASKPASS", askpass_for_signal.to_str().unwrap_or(""))
+                                .arg("-A").arg("kill").arg("-INFO").arg(pid)
+                                .output();
+                        }
+                    }
+                }
+                // Check if sudo (our child) is still running
+                let check = Command::new("kill").arg("-0").arg(child_id.to_string()).output();
+                if check.map(|o| !o.status.success()).unwrap_or(true) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_secs(2));
+            }
+        });
+
+        // Read stderr and parse dd progress lines
+        let stderr = child.stderr.take();
+        let app_for_progress = app.clone();
+
+        let mut stderr_lines: Vec<String> = Vec::new();
+        if let Some(stderr) = stderr {
+            let reader = BufReader::new(stderr);
+            for line in reader.lines().map_while(Result::ok) {
+                if line.contains("bytes transferred") {
+                    // Parse: "1234567890 bytes transferred in 12.345 secs (123456789 bytes/sec)"
+                    let bytes_written = line.split_whitespace().next()
+                        .and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+                    let speed = line.split('(').nth(1)
+                        .and_then(|s| s.split_whitespace().next())
+                        .and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+                    let eta = if speed > 0 && image_size > bytes_written {
+                        Some(image_size.saturating_sub(bytes_written) / speed)
+                    } else { None };
+
+                    let _ = app_for_progress.emit("download-progress", DownloadProgressEvent {
+                        device: Some(device_path.to_string()),
+                        state: Some("writing".into()),
+                        bytes_done: bytes_written,
+                        bytes_total: image_size,
+                        speed_bps: speed,
+                        eta_secs: eta,
+                    });
+                }
+                stderr_lines.push(line);
+            }
+        }
+
+        let status = child.wait().map_err(|e| format!("dd wait failed: {e}"))?;
+        let _ = signal_handle.join();
+
+        if !status.success() {
+            let _ = std::fs::remove_file(&askpass_path);
+            let err = stderr_lines.iter()
+                .filter(|l| !l.contains("records") && !l.contains("bytes transferred"))
+                .cloned().collect::<Vec<_>>().join("; ");
+            return Err(format!("dd failed: {}", if err.is_empty() { "unknown error".into() } else { err }));
+        }
+
+        // === VERIFY: read back from device and compare SHA256 ===
+
+        use sha2::{Sha256, Digest};
+        use std::io::Read as _;
+
+        // Hash source image with progress
+        let source_hash = {
+            let mut file = std::fs::File::open(image_path)
+                .map_err(|e| format!("cannot open source for verify: {e}"))?;
+            let mut hasher = Sha256::new();
+            let mut buf = vec![0u8; 4 * 1024 * 1024];
+            let mut done: u64 = 0;
+            let start = std::time::Instant::now();
+            loop {
+                let n = file.read(&mut buf).map_err(|e| format!("read error: {e}"))?;
+                if n == 0 { break; }
+                hasher.update(&buf[..n]);
+                done += n as u64;
+                let elapsed = start.elapsed().as_secs_f64();
+                let speed = if elapsed > 0.0 { (done as f64 / elapsed) as u64 } else { 0 };
+                let eta = if speed > 0 { Some((image_size * 2).saturating_sub(done) / speed) } else { None };
+                let _ = app.emit("download-progress", DownloadProgressEvent {
+                    device: Some(device_path.to_string()),
+                    state: Some("verifying".into()),
+                    bytes_done: done,
+                    bytes_total: image_size * 2,
+                    speed_bps: speed,
+                    eta_secs: eta,
+                });
+            }
+            format!("{:x}", hasher.finalize())
+        };
+
+        // Hash device readback with progress — stream via sudo dd piped to our process
+        let device_hash = {
+            let block_count = (image_size + 4 * 1024 * 1024 - 1) / (4 * 1024 * 1024);
+            let mut dd_read = Command::new("sudo")
+                .env("SUDO_ASKPASS", askpass_path.to_str().unwrap_or(""))
+                .arg("-A").arg("dd")
+                .arg(format!("if={raw_device}"))
+                .arg("bs=4m")
+                .arg(format!("count={block_count}"))
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::null())
+                .current_dir("/tmp")
+                .spawn()
+                .map_err(|e| format!("verify read spawn: {e}"))?;
+
+            let stdout = dd_read.stdout.take()
+                .ok_or_else(|| "no stdout from dd read".to_string())?;
+            let mut reader = BufReader::new(stdout);
+            let mut hasher = Sha256::new();
+            let mut buf = vec![0u8; 4 * 1024 * 1024];
+            let mut done: u64 = 0;
+            let start = std::time::Instant::now();
+            loop {
+                let n = reader.read(&mut buf).map_err(|e| format!("device read error: {e}"))?;
+                if n == 0 { break; }
+                let take = std::cmp::min(n as u64, image_size.saturating_sub(done)) as usize;
+                hasher.update(&buf[..take]);
+                done += n as u64;
+                let elapsed = start.elapsed().as_secs_f64();
+                let speed = if elapsed > 0.0 { (done as f64 / elapsed) as u64 } else { 0 };
+                let eta = if speed > 0 && image_size > done { Some(image_size.saturating_sub(done) / speed) } else { None };
+                let _ = app.emit("download-progress", DownloadProgressEvent {
+                    device: Some(device_path.to_string()),
+                    state: Some("verifying".into()),
+                    bytes_done: image_size + std::cmp::min(done, image_size),
+                    bytes_total: image_size * 2,
+                    speed_bps: speed,
+                    eta_secs: eta,
+                });
+                if done >= image_size { break; }
+            }
+            let _ = dd_read.wait();
+            format!("{:x}", hasher.finalize())
+        };
 
         // Clean up askpass
         let _ = std::fs::remove_file(&askpass_path);
 
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-            if stderr.contains("incorrect password") || stderr.contains("Sorry") {
-                return Err("elevation cancelled".to_string());
-            }
-            return Err(format!("dd failed: {stderr}"));
+        if source_hash != device_hash {
+            return Err(format!("verification failed: hashes don't match (source={}, device={})", &source_hash[..12], &device_hash[..12]));
         }
 
         // Eject disk
@@ -302,7 +525,14 @@ fn run_elevated_sidecar(
         // Write success to progress file
         let progress_response = WriteResponse::Done { flash_id: flash_id.parse().unwrap_or_default() };
         if let Ok(json) = serde_json::to_string(&progress_response) {
-            let _ = std::fs::write(progress_file, format!("{json}\n"));
+            let _ = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(progress_file)
+                .and_then(|mut f| {
+                    use std::io::Write;
+                    writeln!(f, "{json}")
+                });
         }
     }
 
@@ -366,7 +596,7 @@ fn needs_tmp_copy(path: &str) -> bool {
     if home.is_empty() {
         return false;
     }
-    let protected = ["/Downloads", "/Desktop", "/Documents"];
+    let protected = ["/Downloads", "/Desktop", "/Documents", "/Library/Caches"];
     protected.iter().any(|dir| path.starts_with(&format!("{home}{dir}")))
 }
 
@@ -393,6 +623,10 @@ fn read_last_response(progress_path: &str) -> Option<WriteResponse> {
 /// Download progress event emitted to the frontend.
 #[derive(Debug, Clone, Serialize)]
 struct DownloadProgressEvent {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    device: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    state: Option<String>,
     bytes_done: u64,
     bytes_total: u64,
     speed_bps: u64,
@@ -415,6 +649,8 @@ pub async fn download_image(
             let _ = app_handle.emit(
                 "download-progress",
                 DownloadProgressEvent {
+                    device: None,
+                    state: Some("downloading".into()),
                     bytes_done: p.bytes_done,
                     bytes_total: p.bytes_total,
                     speed_bps: p.speed_bps,

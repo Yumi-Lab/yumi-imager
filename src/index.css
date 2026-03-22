@@ -82,6 +82,10 @@
   .glow-orange-strong {
     box-shadow: 0 0 40px rgba(255, 107, 53, 0.3);
   }
+
+  .glow-green {
+    box-shadow: 0 0 24px rgba(16, 185, 129, 0.2), 0 0 48px rgba(16, 185, 129, 0.08);
+  }
 }
 
 /* ── Shimmer gradient (used by animate-shimmer) ── */

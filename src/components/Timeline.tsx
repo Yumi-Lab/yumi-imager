@@ -207,7 +207,11 @@ export function Timeline({ steps, onEdit }: TimelineProps) {
                 <div className={`flex-1 min-w-0 ${isFlashActive ? "" : "ml-3"}`}>
                   {isActive && (
                     <div
-                      className={`glass glow-orange rounded-card border border-yumi-primary/20 p-4 my-2 ${isFlashActive ? "mt-0" : ""}`}
+                      className={`glass rounded-card p-4 my-2 ${
+                        isFlashActive
+                          ? "glow-green border border-yumi-accent/50"
+                          : "glow-orange border border-yumi-primary/20"
+                      }`}
                       style={{
                         opacity: isRevealed ? 1 : 0,
                         transform: isRevealed ? "translateY(0)" : "translateY(-8px)",
